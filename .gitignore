@@ -9,6 +9,9 @@ evidence/
 # install.bat usa assets\, no esta carpeta.
 src/patch/assets/
 
+# Datos que crea coop-server.js al hospedar un servidor de co-op.
+data/
+
 # Basura de Windows
 Thumbs.db
 desktop.ini

@@ -19,12 +19,14 @@ const os = require('os');
 const POLICY = '<cross-domain-policy><allow-access-from domain="*" to-ports="*"/></cross-domain-policy>\0';
 
 const DEFAULTS = {
-  mode: 'local',      // 'local' = this module, 'public' = leave flash.hydar.xyz alone
-  host: '127.0.0.1',  // address planted in the HYDAR_IP cookie (use a LAN IP to host for friends)
+  mode: 'local',      // 'local' = host here, 'remote' = play on another host, 'public' = flash.hydar.xyz
+  host: '127.0.0.1',  // address planted in the HYDAR_IP cookie
+  advertise: '',      // address the server announces to clients (public IP/domain). Empty = auto
   lobbyPort: 5577,
   policyPort: 843,
   gamePortBase: 8150,
-  maxGames: 8,
+  maxGames: 32,       // 8150 + 32 stays inside the 64-port block the client scans
+  maxPerIp: 4,
   clientVersion: '13042601'
 };
 
@@ -229,7 +231,9 @@ function createGame(opts) {
     hostName: opts.hostName,
     clients: [],
     pairedAt: 0,
-    timer: null
+    timer: null,
+    onListening: opts.onListening || null,
+    onFailed: opts.onFailed || null
   };
 
   game.server = net.createServer((sock) => {
@@ -257,10 +261,18 @@ function createGame(opts) {
   game.server.on('error', (e) => {
     log('game' + port, 'listen error', e.code || String(e && e.message));
     state.errors.push('game:' + (e.code || e.message));
+    if (typeof game.onFailed === 'function') { try { game.onFailed(game); } catch (e2) {} }
     closeGame(game);
   });
 
-  game.server.listen(port, '0.0.0.0', () => log('game' + port, 'listening', game.name, game.track));
+  game.server.listen(port, '0.0.0.0', () => {
+    log('game' + port, 'listening', game.name, game.track);
+    // The lobby only announces the port once the socket really accepts
+    // connections. Telling a client about a port inside the same tick as
+    // listen() wins no race on Windows: the first connect gets a RST and the
+    // game shows "couldn't connect to the other player".
+    if (typeof game.onListening === 'function') game.onListening(game);
+  });
   games.set(game.name, game);
   state.games = games.size;
 
@@ -352,8 +364,12 @@ const queue = [];   // quick match waiters (lobby sockets marked busy when paire
 const waiting = new Map(); // game name -> host lobby socket
 let lobbyServer = null;
 
-function lobbyAddr(sock) {
-  // The address this peer dialled is the address its game server must answer on.
+function lobbyAddr(cfg, sock) {
+  // On a public host the announced address is configured, because a VPS behind
+  // NAT would otherwise hand clients its private IP.
+  if (cfg && cfg.advertise) return String(cfg.advertise);
+  // Otherwise, the address this peer dialled is the address its game server
+  // must answer on.
   return (sock.localAddress && sock.localAddress !== '::' && sock.localAddress !== '::ffff:127.0.0.1')
     ? sock.localAddress.replace(/^::ffff:/, '')
     : '127.0.0.1';
@@ -361,6 +377,7 @@ function lobbyAddr(sock) {
 
 function pairQuick(cfg) {
   if (queue.length < 2) return;
+  if (games.size >= (cfg.maxGames || 8)) { log('lobby', 'quick match: server full', games.size); return; }
   const a = queue.shift();
   const b = queue.shift();
   if (!a || !b || a.dead || b.dead) { if (a && !a.dead) queue.unshift(a); if (b && !b.dead) queue.unshift(b); return; }
@@ -371,19 +388,36 @@ function pairQuick(cfg) {
   const game = createGame({
     name, gamePortBase: cfg.gamePortBase, levelId: FIELD, track,
     mode: 1, reverse: 0,
-    host: a, hostId: a.id, hostName: a.name
+    host: a, hostId: a.id, hostName: a.name,
+    onListening: (g) => {
+      a.io.send('13,' + lobbyAddr(cfg, a.sock) + ',' + g.port + ',' + cfg.policyPort + ',' + FIELD + ',' + b.id + ',' + b.name + ',' + track + ',1,0,1');
+      b.io.send('13,' + lobbyAddr(cfg, b.sock) + ',' + g.port + ',' + cfg.policyPort + ',' + FIELD + ',' + a.id + ',' + a.name + ',' + track + ',1,0,0');
+      log('lobby', 'quick match', a.name, '+', b.name, '->', track, 'port', g.port);
+      state.quickQueue = queue.length;
+    },
+    onFailed: (g) => {
+      a.busy = b.busy = false;
+      a.io.send('105');
+      b.io.send('105');
+      log('lobby', 'quick match failed to bind', g.port);
+    }
   });
-
-  a.io.send('13,' + lobbyAddr(a.sock) + ',' + game.port + ',' + cfg.policyPort + ',' + FIELD + ',' + b.id + ',' + b.name + ',' + track + ',1,0,1');
-  b.io.send('13,' + lobbyAddr(b.sock) + ',' + game.port + ',' + cfg.policyPort + ',' + FIELD + ',' + a.id + ',' + a.name + ',' + track + ',1,0,0');
-  log('lobby', 'quick match', a.name, '+', b.name, '->', track, 'port', game.port);
-  state.quickQueue = queue.length;
 }
 
 const lobbyClients = new Set();
 
 function startLobby(cfg) {
   lobbyServer = net.createServer((sock) => {
+    const ip = String(sock.remoteAddress || '').replace(/^::ffff:/, '');
+    let mine = 0;
+    for (const c of lobbyClients) {
+      if (String(c.sock.remoteAddress || '').replace(/^::ffff:/, '') === ip) mine++;
+    }
+    if (mine >= (cfg.maxPerIp || 4)) {
+      log('lobby', 'too many connections from', ip, '(' + mine + ')');
+      try { sock.destroy(); } catch (e) {}
+      return;
+    }
     const ctl = { sock, io: null, id: null, name: null, rank: 0, clan: -1, game: null, dead: false, busy: false };
     state.sockets = lobbyClients.size + 1;
     lobbyClients.add(ctl);
@@ -413,10 +447,12 @@ function startLobby(cfg) {
     log('lobby', 'listen error', e.code || String(e && e.message));
     state.errors.push('lobby:' + (e.code || e.message));
     state.active = false;
+    settle();
   });
   lobbyServer.listen(cfg.lobbyPort, '0.0.0.0', () => {
     log('lobby', 'listening', cfg.lobbyPort);
     state.active = true;
+    settle();
   });
 }
 
@@ -425,6 +461,12 @@ function onLobbyLine(cfg, ctl, line) {
 
   switch (op) {
     case 17: { // identify: version, userId, name, rank, clanId
+      if (cfg.clientVersion && p[1] && p[1] !== String(cfg.clientVersion)) {
+        log('lobby', 'version mismatch', p[1], '!=', cfg.clientVersion, 'from', ctl.sock.remoteAddress);
+        ctl.io.send('16');
+        setTimeout(() => ctl.io.close(), 200);
+        return;
+      }
       ctl.id = p[2];
       ctl.name = p[3];
       ctl.rank = parseInt(p[4], 10) || 0;
@@ -438,6 +480,7 @@ function onLobbyLine(cfg, ctl, line) {
       const name = String(p[1] || '').toUpperCase().slice(0, 15);
       if (!name) { ctl.io.send('5'); return; }
       if (games.has(name)) { log('lobby', 'name taken', name); ctl.io.send('5'); return; }
+      if (games.size >= (cfg.maxGames || 8)) { log('lobby', 'too many games', games.size); ctl.io.send('5'); return; }
       const game = createGame({
         name,
         gamePortBase: cfg.gamePortBase,
@@ -447,12 +490,19 @@ function onLobbyLine(cfg, ctl, line) {
         reverse: p[4] || 0,
         host: ctl,
         hostId: ctl.id,
-        hostName: ctl.name
+        hostName: ctl.name,
+        onListening: (g) => {
+          if (ctl.game !== g) return;          // cancelled while binding
+          waiting.set(name, ctl);
+          log('lobby', 'hosting', name, 'level', p[2], 'port', g.port);
+          ctl.io.send('4,' + lobbyAddr(cfg, ctl.sock) + ',' + g.port + ',' + cfg.policyPort);
+        },
+        onFailed: (g) => {
+          ctl.io.send('5');
+          log('lobby', 'could not host', name, 'port', g.port);
+        }
       });
       ctl.game = game;
-      waiting.set(name, ctl);
-      log('lobby', 'hosting', name, 'level', p[2], 'port', game.port);
-      ctl.io.send('4,' + lobbyAddr(ctl.sock) + ',' + game.port + ',' + cfg.policyPort);
       return;
     }
 
@@ -472,7 +522,7 @@ function onLobbyLine(cfg, ctl, line) {
       ctl.game = game;
       game.joiner = ctl;
       waiting.delete(name);
-      ctl.io.send('1,' + lobbyAddr(ctl.sock) + ',' + game.port + ',' + cfg.policyPort +
+      ctl.io.send('1,' + lobbyAddr(cfg, ctl.sock) + ',' + game.port + ',' + cfg.policyPort +
         ',' + game.levelId + ',' + game.hostId + ',' + game.hostName + ',' + game.track + ',' + game.mode + ',' + game.reverse);
       game.host.io.send('9,' + game.levelId + ',' + ctl.id + ',' + ctl.name);
       log('lobby', 'paired', game.hostName, '+', ctl.name, 'on', name);
@@ -528,10 +578,28 @@ function startPolicy(port) {
 // ---------------------------------------------------------------- lifecycle
 
 let started = false;
+let readyPromise = null;
+let readyResolve = null;
+
+// listen() is asynchronous, so `state.active` is still false right after
+// start() returns. Standalone hosts need to know when the ports are really
+// open (and when they failed) before printing their banner.
+function settle() {
+  if (!readyResolve) return;
+  const r = readyResolve;
+  readyResolve = null;
+  r(state.active);
+}
+
+function whenReady() {
+  return readyPromise || Promise.resolve(state.active);
+}
 
 function start(dataDir) {
   if (started) return state;
   started = true;
+  readyPromise = new Promise((res) => { readyResolve = res; });
+  setTimeout(settle, 5000); // never leave the caller hanging
 
   if (dataDir) {
     try { fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true }); } catch (e) {}
@@ -540,18 +608,29 @@ function start(dataDir) {
 
   const cfg = readConfig(dataDir || '.');
   state.mode = cfg.mode;
-  state.host = cfg.host;
   state.lan = lanAddress();
+  state.host = cfg.host === 'auto' ? state.lan : cfg.host;
+  state.advertise = cfg.advertise;
 
-  if (cfg.mode !== 'local') {
-    log('start', 'mode=public, co-op server not started');
+  if (cfg.mode === 'public') {
+    log('start', 'mode=public, co-op server not started (flash.hydar.xyz)');
     state.active = false;
+    settle();
     return state;
   }
 
-  state.host = cfg.host === 'auto' ? state.lan : cfg.host;
+  if (cfg.mode === 'remote') {
+    // This install hosts nothing; it only points the game at somebody else's
+    // lobby, so no local ports are taken and no local match server is spawned.
+    log('start', 'mode=remote host=' + state.host + ' lobby=' + cfg.lobbyPort);
+    plantWhenReady(state.host, cfg.lobbyPort);
+    state.active = false;
+    settle();
+    return state;
+  }
+
   log('start', 'mode=local host=' + state.host + ' lobby=' + cfg.lobbyPort + ' policy=' + cfg.policyPort,
-      'lan=' + state.lan);
+      'advertise=' + (cfg.advertise || '(auto)'), 'lan=' + state.lan);
   plantWhenReady(state.host, cfg.lobbyPort);
 
   startPolicy(cfg.policyPort);
@@ -577,6 +656,7 @@ function status() {
     active: state.active,
     mode: state.mode,
     host: state.host,
+    advertise: state.advertise || '',
     lan: state.lan,
     sockets: state.sockets,
     quickQueue: state.quickQueue,
@@ -591,4 +671,4 @@ function status() {
   };
 }
 
-module.exports = { start, stop, status, cookieReport, DEFAULTS };
+module.exports = { start, stop, status, cookieReport, whenReady, DEFAULTS };

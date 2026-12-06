@@ -1,0 +1,15 @@
+{
+  "name": "nkps",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor privado local para Ninja Kiwi Archive: Mochi (leaderboards, coins) y co-op de BTD5",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node coop-server.js"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "author": "Danull",
+  "license": "MIT"
+}

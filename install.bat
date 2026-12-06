@@ -83,5 +83,6 @@ echo El servidor arranca solo con el juego en http://127.0.0.1:8099
 echo Logs: %%APPDATA%%\Ninja Kiwi Archive\nkps\logs\requests.log
 echo Co-op BTD5: %%APPDATA%%\Ninja Kiwi Archive\nkps\logs\coop.log  (estado: /nkapi/coop)
 echo.
+echo Co-op entre PCs distintas:  join-server.bat  (apunta a un servidor compartido)
 echo Para quitar todo: uninstall.bat
 pause

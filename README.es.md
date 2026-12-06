@@ -25,7 +25,7 @@ servicios en segundo plano y sin cuentas extra.
 | Servidor local: leaderboards, submit, monedas, tienda | Funciona — datos en `%APPDATA%\Ninja Kiwi Archive\nkps\data.json` |
 | `MochiLC.swf` / `services.swf` de reemplazo (AS3, compilado con Haxe) | Funciona en el juego: handshake, panel del board, submit |
 | Log de cada request de cada juego | Funciona — `%APPDATA%\Ninja Kiwi Archive\nkps\logs\requests.log` |
-| Co-op de BTD5 (lobby `:5577`, policy `:843`, partidas `:8150+`) | Emulado localmente y verificado con una partida real |
+| Co-op de BTD5 (lobby `:5577`, policy `:843`, partidas `:8150+`) | Emulado; anda en una PC, en una LAN o en un servidor hospedado — verificado con una partida real |
 | Servidores TCP de SAS3 (`:8044`), SAS4 (`:8124`) y Battles (`:4480`) | **Todavía no** emulados (protocolos binarios) |
 
 ---
@@ -140,6 +140,60 @@ http://127.0.0.1:8099/nkapi/coop?cookies=1    (cookies sembradas)
 
 Log: `%APPDATA%\Ninja Kiwi Archive\nkps\logs\coop.log`.
 
+## Quick Match global — un servidor, todos
+
+El lobby es un protocolo de texto sobre TCP, así que no necesita correr dentro
+del juego: `coop-server.js` lo hospeda en cualquier máquina con Node (un VPS, una
+PC de sobra, una Raspberry Pi) y cualquier Archive parcheado se encola ahí desde
+donde sea.
+
+**En la máquina que hospeda** (Linux/macOS/Windows, Node 16+):
+
+```bash
+node coop-server.js            # el directorio de datos es ./data
+```
+
+Crea `data/coop.json`, abre los puertos de abajo y publica un tablero en vivo en
+`http://<servidor>:8098/`.
+
+```json
+{
+  "mode": "local",
+  "host": "127.0.0.1",
+  "advertise": "coop.midominio.com",
+  "lobbyPort": 5577,
+  "policyPort": 843,
+  "gamePortBase": 8150,
+  "maxGames": 32,
+  "maxPerIp": 4
+}
+```
+
+`advertise` es la dirección que tienen que usar los **clientes**: el lobby se la
+pasa a los dos jugadores para que sepan dónde abrir el socket de la partida. Un
+servidor detrás de NAT que anunciara su IP privada dejaría a todos sin poder
+conectarse. Usá una IP pública, un dominio, o un túnel que pase TCP crudo.
+
+Abrí (y redirigí en el router) `TCP 843, 5577, 8150-8213`. El `843` es el policy
+server de Flash y no es opcional: sin él, Flash rechaza el socket. En Linux pide
+root — `sudo node coop-server.js`, o una vez
+`sudo setcap 'cap_net_bind_service=+ep' "$(command -v node)"`.
+
+**En la PC de cada jugador:** doble click en **`join-server.bat`** y pegá esa
+dirección (o editá `coop.json` a mano):
+
+```json
+{ "mode": "remote", "host": "coop.midominio.com", "lobbyPort": 5577 }
+```
+
+`mode: "remote"` no abre puertos locales ni hospeda nada: el juego habla
+directamente con el servidor compartido. Después, **Co-op → Quick Match**
+empareja a dos personas cualesquiera de esa cola, de cualquier país, y las salas
+privadas funcionan igual.
+
+`join-server.bat local` devuelve al jugador a su propio lobby. El
+`flash.hydar.xyz` original sigue disponible con `"mode": "public"`.
+
 ---
 
 ## Problemas comunes
@@ -153,6 +207,7 @@ Log: `%APPDATA%\Ninja Kiwi Archive\nkps\logs\coop.log`.
 | `http://127.0.0.1:8099/health` no responde | El servidor arranca *con el juego*: abrilo desde Steam. Fijate que el puerto no esté ocupado. |
 | Leaderboard vacío | Enviá un puntaje; los tableros son locales. El panel muestra lo que pidió el juego. |
 | El co-op queda en "Finding a match…" | El otro jugador tiene que estar en cola en el **mismo** servidor. Mirá `/nkapi/coop` y `coop.log`. |
+| El co-op no llega a un servidor compartido | Corré `join-server.bat` otra vez con la dirección correcta. En el host, `TCP 843, 5577, 8150-8213` tiene que estar abierto **y** redirigido; `advertise` tiene que ser la dirección a la que realmente llegan los jugadores. |
 | Andaba y después Steam actualizó el juego | Verificar archivos/actualizar deshace el parche: corré `install.bat` otra vez. |
 | Volver al juego original | `uninstall.bat`. |
 
@@ -197,11 +252,13 @@ con caída a `SharedObject` local si el HTTP falla.
 
 ```
 install.bat / uninstall.bat      instalación reversible
+join-server.bat                  apunta el juego a un servidor de co-op compartido (Quick Match global)
 remove-adobe-flash.bat           quita Adobe Flash del sistema sin romper el juego
 src\patch\router.js              decide qué dominios van al servidor local
 src\patch\server.js              servidor HTTP + APIs (leaderboards, monedas, logs)
 src\patch\coop.js                lobby y relay del co-op de BTD5 (:5577, :843, :8150+)
 src\patch\package.json           fuerza CommonJS
+coop-server.js                   host de co-op independiente para un VPS (Quick Match global)
 assets\MochiLC.swf               puente Mochi de reemplazo (AS3)
 assets\services.swf              stub inerte que el cliente Mochi exige cargar
 swf\src\*.hx                     fuente Haxe (rebuild: swf\build.bat)
@@ -213,8 +270,10 @@ tools\patch-asar.ps1             parcheo del asar a nivel texto, con backup
 - **SAS3, SAS4 y Battles** siguen sin emular: son protocolos binarios
   propietarios sobre TCP y necesitan ingeniería inversa por juego. El co-op de
   BTD5 sí está emulado porque su protocolo es texto.
-- El matchmaking del co-op es **local**: solo se ven los clientes que apuntan al
-  mismo servidor. No es matchmaking global de internet.
+- El matchmaking del co-op es tan global como el servidor al que apuntes:
+  `127.0.0.1` es solo vos, un `coop-server.js` hospedado es todo el que se
+  conecte. No hay lobby central de NKPS, ni cuentas, ni moderación más allá de
+  `maxGames`/`maxPerIp`.
 - El catálogo original de Mochi Coins se perdió con el servicio; los ítems de la
   tienda son configurables, no los oficiales.
 - Los leaderboards son tuyos, no los tableros globales de antes.
