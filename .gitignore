@@ -1,0 +1,14 @@
+# Generado por remove-adobe-flash.bat (copia de respaldo del plugin)
+backup/
+
+# Capturas y logs de las pruebas: llevan tu nick y tu IP de LAN.
+# Si querés mostrarlos en el README, comentá esta línea.
+evidence/
+
+# Compilados viejos de los SWF que quedaron en src\patch\assets.
+# install.bat usa assets\, no esta carpeta.
+src/patch/assets/
+
+# Basura de Windows
+Thumbs.db
+desktop.ini
