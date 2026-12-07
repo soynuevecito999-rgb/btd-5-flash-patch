@@ -2,7 +2,7 @@
 
 [English](README.md) · [Español](README.es.md) · **Português**
 
-**Autor: Danull.** Código aberto sob MIT — se você usar, fizer fork ou
+**Autor: [soynuevecito999-rgb](https://github.com/soynuevecito999-rgb).** Código aberto sob MIT — se você usar, fizer fork ou
 redistribuir, mantenha este crédito.
 
 Servidor local que traz de volta os serviços mortos da **Mochi Media** no
@@ -280,7 +280,7 @@ tools\patch-asar.ps1             patch do asar em nível de texto, com backup
 
 ## Créditos
 
-Feito por **Danull**. Usar é gratuito; a única coisa pedida em troca é que este
+Feito por **soynuevecito999-rgb**. Usar é gratuito; a única coisa pedida em troca é que este
 crédito (e o arquivo `LICENSE`) fique visível em qualquer cópia, fork, mod ou
 redistribuição.
 

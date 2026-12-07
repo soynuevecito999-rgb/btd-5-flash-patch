@@ -2,7 +2,7 @@
 
 [English](README.md) · **Español** · [Português](README.pt.md)
 
-**Autor: Danull.** Código abierto bajo MIT — si lo usás, lo forkeás o lo
+**Autor: [soynuevecito999-rgb](https://github.com/soynuevecito999-rgb).** Código abierto bajo MIT — si lo usás, lo forkeás o lo
 redistribuís, mantené este crédito.
 
 Servidor local que devuelve la vida a los servicios muertos de **Mochi Media**
@@ -38,6 +38,15 @@ servicios en segundo plano y sin cuentas extra.
   Flash (32 MB).
 - Unos 2 MB libres. Permisos de administrador solo si el juego está dentro de
   `Program Files` (el script los pide solo).
+
+## Descargar
+
+```bat
+git clone https://github.com/soynuevecito999-rgb/btd-5-flash-patch.git
+```
+
+¿Sin git? Usa **Code → Download ZIP** en
+<https://github.com/soynuevecito999-rgb/btd-5-flash-patch>.
 
 ## Instalar
 
@@ -282,7 +291,7 @@ tools\patch-asar.ps1             parcheo del asar a nivel texto, con backup
 
 ## Créditos
 
-Hecho por **Danull**. Usarlo es gratis; lo único que pido a cambio es que este
+Hecho por **soynuevecito999-rgb**. Usarlo es gratis; lo único que pido a cambio es que este
 crédito (y el archivo `LICENSE`) quede visible en cualquier copia, fork, mod o
 redistribución.
 

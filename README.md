@@ -2,7 +2,7 @@
 
 **English** · [Español](README.es.md) · [Português](README.pt.md)
 
-**Author: Danull.** Open source under MIT — if you reuse, fork or redistribute
+**Author: [soynuevecito999-rgb](https://github.com/soynuevecito999-rgb).** Open source under MIT - if you reuse, fork or redistribute
 it, keep this credit.
 
 A local server that brings back the dead **Mochi Media** services of
@@ -38,6 +38,15 @@ extra accounts.
   plugin (32 MB).
 - About 2 MB of free space. Administrator rights only if your game folder is
   inside `Program Files` (the script asks for them by itself).
+
+## Download
+
+```bat
+git clone https://github.com/soynuevecito999-rgb/btd-5-flash-patch.git
+```
+
+No git? Use **Code → Download ZIP** on
+<https://github.com/soynuevecito999-rgb/btd-5-flash-patch>.
 
 ## Install
 
@@ -279,9 +288,11 @@ tools\patch-asar.ps1             text-level asar patch, keeps a backup
 
 ## Credits
 
-Made by **Danull**. Using it is free; the only thing asked in return is that
-this credit (and the `LICENSE` file) stays visible in any copy, fork, mod or
-redistribution.
+Made by **soynuevecito999-rgb**. Using it is free; the only thing asked in
+return is that this credit (and the `LICENSE` file) stays visible in any copy,
+fork, mod or redistribution.
+
+Based on the original NKPS work by Danull.
 
 ## License
 
