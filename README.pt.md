@@ -69,6 +69,23 @@ Deve responder `{"ok":true,"service":"NKPS",...}`. No jogo, abra um painel de
 leaderboard ou a loja de moedas; o log de requests vai sendo preenchido em
 `%APPDATA%\Ninja Kiwi Archive\nkps\logs\requests.log`.
 
+## Dar a si mesmo moedas Mochi
+
+A carteira é só um número em `%APPDATA%\Ninja Kiwi Archive\nkps\data.json`
+(`wallet.coins`), então não precisa de editor de memória nem de Cheat Engine:
+
+```bat
+give-coins.bat            :: 999999
+give-coins.bat 999        :: exatamente 999
+give-coins.bat max        :: 999999999
+give-coins.bat reset      :: volta ao padrão de 5000
+```
+
+Ele fecha o jogo se estiver aberto (o servidor mantém a carteira em memória e
+reescreveria o arquivo no próximo save), deixa um backup com data ao lado do
+`data.json` e grava o JSON em UTF-8 **sem BOM** — com BOM o `JSON.parse` falha,
+o servidor volta aos valores padrão e você perde seus leaderboards.
+
 ## Desinstalar
 
 Duplo clique em **`uninstall.bat`**. Ele restaura o `app.asar` a partir de

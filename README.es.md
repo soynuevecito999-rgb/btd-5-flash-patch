@@ -78,6 +78,24 @@ Tiene que responder `{"ok":true,"service":"NKPS",...}`. En el juego, abrí un
 panel de leaderboard o la tienda de monedas; el log de requests se va llenando
 en `%APPDATA%\Ninja Kiwi Archive\nkps\logs\requests.log`.
 
+## Darte monedas Mochi
+
+El monedero es un simple número en `%APPDATA%\Ninja Kiwi Archive\nkps\data.json`
+(`wallet.coins`), así que no hace falta un editor de memoria ni Cheat Engine:
+
+```bat
+give-coins.bat            :: 999999
+give-coins.bat 999        :: exactamente 999
+give-coins.bat max        :: 999999999
+give-coins.bat reset      :: vuelve a las 5000 por defecto
+```
+
+Cierra el juego si está abierto (el servidor tiene el monedero en memoria y
+reescribiría el fichero en el siguiente guardado), deja una copia de seguridad
+con fecha junto a `data.json` y escribe el JSON en UTF-8 **sin BOM** — con BOM,
+`JSON.parse` falla, el servidor arranca con los valores por defecto y pierdes
+tus leaderboards.
+
 ## Desinstalar
 
 Doble click en **`uninstall.bat`**. Restaura `app.asar` desde

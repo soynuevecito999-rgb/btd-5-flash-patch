@@ -78,6 +78,23 @@ You should get `{"ok":true,"service":"NKPS",...}`. In the game, open a
 leaderboard panel or the coin store; the request log fills up in
 `%APPDATA%\Ninja Kiwi Archive\nkps\logs\requests.log`.
 
+## Give yourself Mochi Coins
+
+The wallet is just a number in `%APPDATA%\Ninja Kiwi Archive\nkps\data.json`
+(`wallet.coins`), so you do not need a memory editor or Cheat Engine:
+
+```bat
+give-coins.bat            :: 999999
+give-coins.bat 999        :: exactly 999
+give-coins.bat max        :: 999999999
+give-coins.bat reset      :: back to the default 5000
+```
+
+It closes the game if it is running (the server keeps the wallet in memory and
+would rewrite the file on the next save), drops a timestamped backup next to
+`data.json`, and writes the JSON as UTF-8 **without BOM** — a BOM makes
+`JSON.parse` fail, the server falls back to defaults and you lose your boards.
+
 ## Uninstall
 
 Double-click **`uninstall.bat`**. It restores `app.asar` from
